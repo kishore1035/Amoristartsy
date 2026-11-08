@@ -12,6 +12,7 @@ interface WriteReviewModalProps {
   onClose: () => void;
   defaultArtworkId?: string;
   defaultArtworkTitle?: string;
+  defaultCategory?: string;
   onReviewSubmitted?: (review: Review) => void;
 }
 
@@ -28,6 +29,7 @@ export default function WriteReviewModal({
   onClose,
   defaultArtworkId,
   defaultArtworkTitle,
+  defaultCategory,
   onReviewSubmitted,
 }: WriteReviewModalProps) {
   const [mounted, setMounted] = useState(false);
@@ -39,9 +41,12 @@ export default function WriteReviewModal({
     defaultArtworkTitle || "Custom Canvas Commission"
   );
   const [selectedArtworkId, setSelectedArtworkId] = useState<string>(
-    defaultArtworkId || ""
+    defaultArtworkId || "custom"
   );
-  const [category, setCategory] = useState<string>("Hand-Painted Canvas");
+  const [customPieceTitle, setCustomPieceTitle] = useState<string>("");
+  const [category, setCategory] = useState<string>(
+    defaultCategory || (!defaultArtworkId || defaultArtworkId === "custom" ? "Custom Commission" : "Hand-Painted Canvas")
+  );
   const [comment, setComment] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
@@ -63,17 +68,19 @@ export default function WriteReviewModal({
   }, [isOpen]);
 
   useEffect(() => {
-    if (defaultArtworkTitle) {
-      setSelectedArtworkTitle(defaultArtworkTitle);
-    }
-    if (defaultArtworkId) {
+    if (!isOpen) return;
+
+    if (!defaultArtworkId || defaultArtworkId === "custom") {
+      setSelectedArtworkId("custom");
+      setSelectedArtworkTitle(defaultArtworkTitle || "Custom Canvas Commission");
+      setCategory(defaultCategory || "Custom Commission");
+    } else {
       setSelectedArtworkId(defaultArtworkId);
       const matched = ARTWORKS.find((a) => a.id === defaultArtworkId);
-      if (matched) {
-        setCategory(matched.category);
-      }
+      setSelectedArtworkTitle(defaultArtworkTitle || matched?.title || "Original Artwork");
+      setCategory(defaultCategory || matched?.category || "Hand-Painted Canvas");
     }
-  }, [defaultArtworkTitle, defaultArtworkId]);
+  }, [isOpen, defaultArtworkTitle, defaultArtworkId, defaultCategory]);
 
   if (!mounted || !isOpen) return null;
 
@@ -81,7 +88,7 @@ export default function WriteReviewModal({
     const val = e.target.value;
     if (val === "custom") {
       setSelectedArtworkTitle("Custom Canvas Commission");
-      setSelectedArtworkId("");
+      setSelectedArtworkId("custom");
       setCategory("Custom Commission");
     } else {
       const art = ARTWORKS.find((a) => a.id === val);
@@ -92,6 +99,11 @@ export default function WriteReviewModal({
       }
     }
   };
+
+  const isCustomMode =
+    selectedArtworkId === "custom" ||
+    selectedArtworkTitle.toLowerCase().includes("custom") ||
+    category.toLowerCase().includes("custom");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,12 +125,17 @@ export default function WriteReviewModal({
     setIsSubmitting(true);
 
     try {
+      const finalTitle = isCustomMode
+        ? (customPieceTitle.trim() ? `Custom: ${customPieceTitle.trim()}` : "Custom Canvas Commission")
+        : selectedArtworkTitle;
+      const finalCategory = isCustomMode ? "Custom Commission" : category;
+
       const created = await saveNewReview({
         author: name.trim(),
         rating,
-        artworkId: selectedArtworkId || undefined,
-        artworkTitle: selectedArtworkTitle,
-        category,
+        artworkId: isCustomMode ? "custom" : selectedArtworkId || undefined,
+        artworkTitle: finalTitle,
+        category: finalCategory,
         comment: comment.trim(),
         location: location.trim() || "India",
         verified: true,
@@ -147,6 +164,7 @@ export default function WriteReviewModal({
         setName("");
         setLocation("");
         setComment("");
+        setCustomPieceTitle("");
         setRating(5);
         onClose();
       }, 2000);
@@ -249,19 +267,37 @@ export default function WriteReviewModal({
                   Artwork / Commission Ordered
                 </label>
                 <select
-                  value={selectedArtworkId || (selectedArtworkTitle === "Custom Canvas Commission" ? "custom" : "")}
+                  value={selectedArtworkId === "custom" || isCustomMode ? "custom" : selectedArtworkId}
                   onChange={handleArtworkChange}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-amber-900/20 text-xs sm:text-sm text-ink-main focus:outline-none focus:ring-2 focus:ring-amber-500/30"
                 >
                   <option value="custom">Custom Canvas Commission</option>
                   <optgroup label="Original Studio Artworks">
-                    {ARTWORKS.slice(0, 30).map((art) => (
+                    {ARTWORKS.map((art) => (
                       <option key={art.id} value={art.id}>
                         {art.title} (₹{art.price})
                       </option>
                     ))}
                   </optgroup>
                 </select>
+
+                {isCustomMode && (
+                  <div className="mt-2.5 bg-amber-50/60 p-2.5 rounded-xl border border-amber-900/10">
+                    <label className="block text-[11px] font-semibold text-amber-900 mb-1">
+                      Custom Painting Subject or Medium (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Heart Canvas Sunset, Zoro Mini Canvas, Wood Slice Pet"
+                      value={customPieceTitle}
+                      onChange={(e) => setCustomPieceTitle(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-white border border-amber-900/15 text-xs text-ink-main focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                    />
+                    <p className="text-[10px] text-ink-muted mt-1 font-sans">
+                      Will be displayed as your commission tag (defaults to &ldquo;Custom Canvas Commission&rdquo;).
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Collector Name & Location */}

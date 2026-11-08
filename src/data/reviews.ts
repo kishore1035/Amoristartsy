@@ -23,14 +23,21 @@ const LOCAL_STORAGE_KEY = "amoristartsy_reviews_v1";
 // Map database column names (snake_case) to client Review interface (camelCase)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function mapRowToReview(row: any): Review {
+  const isCustom =
+    row.artwork_id === "custom" ||
+    (row.artwork_title && row.artwork_title.toLowerCase().includes("custom")) ||
+    (row.artwork_title && row.artwork_title.toLowerCase().includes("commission")) ||
+    (row.category && row.category.toLowerCase().includes("custom")) ||
+    (row.category && row.category.toLowerCase().includes("commission"));
+
   return {
     id: row.id,
     author: row.author,
     rating: row.rating,
     date: row.date,
-    artworkId: row.artwork_id || undefined,
+    artworkId: row.artwork_id || (isCustom ? "custom" : undefined),
     artworkTitle: row.artwork_title,
-    category: row.category || undefined,
+    category: row.category || (isCustom ? "Custom Commission" : "Hand-Painted Canvas"),
     comment: row.comment,
     location: row.location || "India",
     verified: row.verified ?? true,
@@ -42,14 +49,21 @@ function mapRowToReview(row: any): Review {
 
 // Map client Review to database record format
 function mapReviewToRow(rev: Review) {
+  const isCustom =
+    rev.artworkId === "custom" ||
+    rev.artworkTitle.toLowerCase().includes("custom") ||
+    rev.artworkTitle.toLowerCase().includes("commission") ||
+    (rev.category && rev.category.toLowerCase().includes("custom")) ||
+    (rev.category && rev.category.toLowerCase().includes("commission"));
+
   return {
     id: rev.id,
     author: rev.author,
     rating: rev.rating,
     date: rev.date,
-    artwork_id: rev.artworkId || null,
+    artwork_id: rev.artworkId || (isCustom ? "custom" : null),
     artwork_title: rev.artworkTitle,
-    category: rev.category || null,
+    category: rev.category || (isCustom ? "Custom Commission" : "Hand-Painted Canvas"),
     comment: rev.comment,
     location: rev.location || "India",
     verified: rev.verified,
@@ -102,10 +116,18 @@ export async function fetchReviews(): Promise<Review[]> {
 
       if (data) {
         const liveReviews = data.map(mapRowToReview);
+        // Merge with local storage cache so locally added reviews are never lost in transit
+        const local = getSavedReviews();
+        const liveIds = new Set(liveReviews.map((r) => r.id));
+        const merged = [
+          ...liveReviews,
+          ...local.filter((r) => !liveIds.has(r.id)),
+        ];
+
         if (typeof window !== "undefined") {
-          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(liveReviews));
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(merged));
         }
-        return liveReviews;
+        return merged;
       }
     } catch (err) {
       console.warn("Failed fetching reviews from Supabase:", err);
@@ -136,10 +158,22 @@ export async function saveNewReview(
   ];
   const randomColor = avatarColors[Math.floor(Math.random() * avatarColors.length)];
 
+  const isCustom =
+    reviewData.artworkId === "custom" ||
+    reviewData.artworkTitle.toLowerCase().includes("custom") ||
+    reviewData.artworkTitle.toLowerCase().includes("commission") ||
+    (reviewData.category && reviewData.category.toLowerCase().includes("custom")) ||
+    (reviewData.category && reviewData.category.toLowerCase().includes("commission"));
+
+  const artworkId = reviewData.artworkId || (isCustom ? "custom" : undefined);
+  const category = reviewData.category || (isCustom ? "Custom Commission" : "Hand-Painted Canvas");
+
   const newReview: Review = {
     ...reviewData,
     id: `rev-${Date.now()}`,
     date: dateFormatted,
+    artworkId,
+    category,
     helpfulCount: 0,
     avatarBg: randomColor,
   };

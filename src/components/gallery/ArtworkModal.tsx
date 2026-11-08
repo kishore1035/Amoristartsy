@@ -62,11 +62,17 @@ export default function ArtworkModal({
           setReviews(cloudReviews);
         }
       });
+      const handleUpdate = () => {
+        setReviews(getSavedReviews());
+      };
+      window.addEventListener("amoristartsy_reviews_updated", handleUpdate);
+
       const originalOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
       return () => {
         isMounted = false;
         document.body.style.overflow = originalOverflow;
+        window.removeEventListener("amoristartsy_reviews_updated", handleUpdate);
       };
     }
   }, [artwork]);
@@ -543,8 +549,9 @@ export default function ArtworkModal({
         onClose={() => setIsWriteReviewOpen(false)}
         defaultArtworkId={artwork.id}
         defaultArtworkTitle={artwork.title}
+        defaultCategory={artwork.category}
         onReviewSubmitted={(newRev) => {
-          setReviews((prev) => [newRev, ...prev]);
+          setReviews((prev) => [newRev, ...prev.filter((r) => r.id !== newRev.id)]);
         }}
       />
     </div>,

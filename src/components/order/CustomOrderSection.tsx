@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { Review, getSavedReviews, fetchReviews, incrementHelpful } from "@/data/reviews";
+import WriteReviewModal from "@/components/reviews/WriteReviewModal";
 import {
   Sparkles,
   Palette,
@@ -12,6 +14,11 @@ import {
   ImageIcon,
   MessageCircle,
   HelpCircle,
+  Star,
+  CheckCircle2,
+  ThumbsUp,
+  Plus,
+  MessageSquareQuote,
 } from "lucide-react";
 
 interface MediumOption {
@@ -82,6 +89,74 @@ export default function CustomOrderSection() {
   const [phone, setPhone] = useState<string>("");
   const [city, setCity] = useState<string>("");
   const [submitted, setSubmitted] = useState<boolean>(false);
+
+  // Reviews for custom commissions
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState<boolean>(false);
+  const [votedReviews, setVotedReviews] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadReviews = async () => {
+      const cached = getSavedReviews();
+      if (isMounted) {
+        setReviews((prev) => {
+          const map = new Map<string, Review>();
+          cached.forEach((r) => map.set(r.id, r));
+          prev.forEach((r) => map.set(r.id, r));
+          return Array.from(map.values());
+        });
+      }
+      const live = await fetchReviews();
+      if (isMounted && live) {
+        setReviews((prev) => {
+          const map = new Map<string, Review>();
+          live.forEach((r) => map.set(r.id, r));
+          prev.forEach((r) => map.set(r.id, r));
+          return Array.from(map.values());
+        });
+      }
+    };
+    loadReviews();
+
+    const handleUpdate = () => {
+      loadReviews();
+    };
+
+    window.addEventListener("amoristartsy_reviews_updated", handleUpdate);
+    return () => {
+      isMounted = false;
+      window.removeEventListener("amoristartsy_reviews_updated", handleUpdate);
+    };
+  }, []);
+
+  const customReviews = useMemo(() => {
+    return reviews.filter(
+      (r) =>
+        r.artworkId === "custom" ||
+        r.category?.toLowerCase().includes("custom") ||
+        r.category?.toLowerCase().includes("commission") ||
+        r.artworkTitle.toLowerCase().includes("custom") ||
+        r.artworkTitle.toLowerCase().includes("commission")
+    );
+  }, [reviews]);
+
+  const avgRating = useMemo(() => {
+    if (customReviews.length === 0) return "5.0";
+    const sum = customReviews.reduce((acc, r) => acc + r.rating, 0);
+    return (sum / customReviews.length).toFixed(1);
+  }, [customReviews]);
+
+  const handleHelpfulClick = (reviewId: string) => {
+    if (votedReviews[reviewId]) return;
+    setVotedReviews((prev) => ({ ...prev, [reviewId]: true }));
+    setReviews((prev) =>
+      prev.map((r) =>
+        r.id === reviewId ? { ...r, helpfulCount: (r.helpfulCount || 0) + 1 } : r
+      )
+    );
+    incrementHelpful(reviewId);
+  };
 
   const currentMedium = MEDIUMS.find((m) => m.id === selectedMedium);
   const currentTheme = THEMES.find((t) => t.id === selectedTheme);
@@ -376,6 +451,18 @@ export default function CustomOrderSection() {
               </div>
             )}
 
+            {/* Review CTA for collectors who already received custom art */}
+            <div className="pt-2 border-t border-amber-900/10">
+              <button
+                type="button"
+                onClick={() => setIsReviewModalOpen(true)}
+                className="w-full py-2.5 px-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 text-amber-900 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs active:scale-95 cursor-pointer"
+              >
+                <Star className="w-3.5 h-3.5 text-amber-600 fill-amber-600" />
+                <span>Already Received a Custom Artwork from Guna? Leave a Review</span>
+              </button>
+            </div>
+
             <div className="text-center text-xs font-sans text-ink-muted">
               <span>All custom artworks are hand-painted by Guna</span>
               <span className="mx-2">&bull;</span>
@@ -384,6 +471,151 @@ export default function CustomOrderSection() {
           </div>
         </form>
       </div>
+
+      {/* Custom Commission Collector Reviews & Testimonials */}
+      <div className="mt-14 relative z-10">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-8 gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-900 text-xs mb-2">
+              <Star className="w-3 h-3 text-amber-600 fill-amber-600" />
+              <span className="font-sans font-semibold">Custom Commission Praise</span>
+            </div>
+            <h3 className="font-serif text-2xl sm:text-3xl text-ink-main font-normal">
+              Collector Stories for <span className="font-calligraphy text-3xl sm:text-4xl text-amber-600 italic">Custom Paintings</span>
+            </h3>
+            <p className="font-sans text-xs sm:text-sm text-ink-muted mt-1">
+              Read real feedback from art lovers who commissioned custom canvases, wood slices, and gifts.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsReviewModalOpen(true)}
+            className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs sm:text-sm shadow-warm-amber active:scale-95 transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Write a Custom Review</span>
+          </button>
+        </div>
+
+        {customReviews.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {customReviews.map((rev) => (
+              <div
+                key={rev.id}
+                className="p-5 rounded-2xl bg-white/90 border border-amber-900/15 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className={`w-9 h-9 rounded-full border flex items-center justify-center font-serif font-bold text-xs shrink-0 ${
+                          rev.avatarBg || "bg-amber-100 text-amber-900 border-amber-300"
+                        }`}
+                      >
+                        {rev.author
+                          .split(" ")
+                          .map((p) => p[0])
+                          .join("")
+                          .toUpperCase()
+                          .slice(0, 2)}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-serif font-bold text-ink-main text-sm">
+                            {rev.author}
+                          </span>
+                          {rev.verified && (
+                            <span className="inline-flex items-center text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200 font-sans font-medium">
+                              <CheckCircle2 className="w-2.5 h-2.5 mr-0.5" />
+                              Verified
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-sans text-ink-muted block">
+                          {rev.location || "India"} &bull; {rev.date}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center text-amber-500 shrink-0">
+                      {[...Array(5)].map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`w-3.5 h-3.5 ${
+                            i < rev.rating
+                              ? "fill-amber-500 text-amber-500"
+                              : "text-amber-200"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mb-2.5">
+                    <span className="inline-block px-2.5 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-900 text-[11px] font-medium font-sans">
+                      🎨 {rev.artworkTitle}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-ink-main/90 font-sans leading-relaxed">
+                    &ldquo;{rev.comment}&rdquo;
+                  </p>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-amber-900/10 flex items-center justify-between text-[11px] font-sans text-ink-muted">
+                  <span className="text-amber-900/70 font-medium">Custom Commission</span>
+                  <button
+                    type="button"
+                    onClick={() => handleHelpfulClick(rev.id)}
+                    disabled={votedReviews[rev.id]}
+                    className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-xs transition-all ${
+                      votedReviews[rev.id]
+                        ? "bg-amber-100 text-amber-900 border-amber-300 font-semibold"
+                        : "bg-white text-ink-muted border-amber-900/15 hover:border-amber-500 hover:text-amber-800"
+                    }`}
+                  >
+                    <ThumbsUp className="w-3 h-3" />
+                    <span>Helpful ({rev.helpfulCount})</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-8 rounded-2xl bg-white/70 border border-dashed border-amber-900/20 text-center max-w-xl mx-auto">
+            <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto mb-3 text-amber-600">
+              <MessageSquareQuote className="w-6 h-6" />
+            </div>
+            <h4 className="font-serif text-lg font-semibold text-ink-main mb-1">
+              Be the First to Review a Custom Artwork
+            </h4>
+            <p className="text-xs text-ink-muted font-sans mb-4 leading-relaxed">
+              Have you received a custom anime painting, wood slice, or anniversary canvas from Guna? Share your experience with future art collectors!
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsReviewModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs shadow-warm-amber active:scale-95 transition-all cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Leave a Custom Review</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Write a Review Modal */}
+      <WriteReviewModal
+        isOpen={isReviewModalOpen}
+        onClose={() => setIsReviewModalOpen(false)}
+        defaultArtworkId="custom"
+        defaultArtworkTitle="Custom Canvas Commission"
+        defaultCategory="Custom Commission"
+        onReviewSubmitted={(newRev) => {
+          setReviews((prev) => [newRev, ...prev.filter((r) => r.id !== newRev.id)]);
+        }}
+      />
     </section>
   );
 }

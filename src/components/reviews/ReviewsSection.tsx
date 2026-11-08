@@ -27,12 +27,24 @@ export default function ReviewsSection() {
     const loadReviews = async () => {
       // 1. Immediate render from cached reviews
       const cached = getSavedReviews();
-      if (isMounted) setReviews(cached);
+      if (isMounted) {
+        setReviews((prev) => {
+          const map = new Map<string, Review>();
+          cached.forEach((r) => map.set(r.id, r));
+          prev.forEach((r) => map.set(r.id, r));
+          return Array.from(map.values());
+        });
+      }
 
       // 2. Fetch live updates from Supabase cloud
       const live = await fetchReviews();
       if (isMounted && live) {
-        setReviews(live);
+        setReviews((prev) => {
+          const map = new Map<string, Review>();
+          live.forEach((r) => map.set(r.id, r));
+          prev.forEach((r) => map.set(r.id, r));
+          return Array.from(map.values());
+        });
       }
     };
     loadReviews();
@@ -55,7 +67,9 @@ export default function ReviewsSection() {
       if (selectedFilter === "5 Stars") return r.rating === 5;
       if (selectedFilter === "Custom Orders") {
         return (
+          r.artworkId === "custom" ||
           r.category?.toLowerCase().includes("custom") ||
+          r.category?.toLowerCase().includes("commission") ||
           r.artworkTitle.toLowerCase().includes("custom") ||
           r.artworkTitle.toLowerCase().includes("commission")
         );
@@ -357,8 +371,11 @@ export default function ReviewsSection() {
       <WriteReviewModal
         isOpen={isWriteModalOpen}
         onClose={() => setIsWriteModalOpen(false)}
+        defaultArtworkId={selectedFilter === "Custom Orders" ? "custom" : undefined}
+        defaultArtworkTitle={selectedFilter === "Custom Orders" ? "Custom Canvas Commission" : undefined}
+        defaultCategory={selectedFilter === "Custom Orders" ? "Custom Commission" : undefined}
         onReviewSubmitted={(newRev) => {
-          setReviews((prev) => [newRev, ...prev]);
+          setReviews((prev) => [newRev, ...prev.filter((r) => r.id !== newRev.id)]);
         }}
       />
     </section>

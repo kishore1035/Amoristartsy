@@ -557,8 +557,9 @@ export default function OrderForm({ onSwitchToCustom }: OrderFormProps = {}) {
       <WriteReviewModal
         isOpen={isReviewModalOpen}
         onClose={() => setIsReviewModalOpen(false)}
-        defaultArtworkId={selectedItems[0]?.id}
-        defaultArtworkTitle={selectedItems[0]?.title}
+        defaultArtworkId={selectedItems[0]?.id || "custom"}
+        defaultArtworkTitle={selectedItems[0]?.title || "Custom Canvas Commission"}
+        defaultCategory={selectedItems[0] ? selectedItems[0].category : "Custom Commission"}
       />
     </>
   );
